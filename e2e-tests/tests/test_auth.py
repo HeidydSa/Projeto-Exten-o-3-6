@@ -10,12 +10,15 @@ class AuthTests(SentinelWebTestCase, unittest.TestCase):
     def test_login_rejects_invalid_email(self):
         self.driver.get(f"{self.base_url}/features/login/login.html")
         self.driver.find_element(By.ID, "email").send_keys("email-invalido")
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "senha_login").send_keys("senha-teste")
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "login-btn").click()
 
         email_error = WebDriverWait(self.driver, 5).until(
             lambda driver: driver.find_element(By.ID, "email-error").text.strip()
         )
+        self.pause_for_demo()
         self.assertTrue(email_error)
         self.assertEqual(
             self.driver.current_url,
@@ -30,10 +33,12 @@ class AuthTests(SentinelWebTestCase, unittest.TestCase):
         )
 
         toggle.click()
+        self.pause_for_demo()
         self.assertEqual(password.get_attribute("type"), "text")
         self.assertEqual(toggle.get_attribute("aria-pressed"), "true")
 
         toggle.click()
+        self.pause_for_demo()
         self.assertEqual(password.get_attribute("type"), "password")
         self.assertEqual(toggle.get_attribute("aria-pressed"), "false")
 
@@ -42,6 +47,7 @@ class AuthTests(SentinelWebTestCase, unittest.TestCase):
         self.driver.find_element(
             By.XPATH, "//button[normalize-space()='Cadastrar']"
         ).click()
+        self.pause_for_demo()
 
         self.assertEqual(
             self.driver.find_element(By.ID, "cad-title").text, "Criar conta"
@@ -51,4 +57,5 @@ class AuthTests(SentinelWebTestCase, unittest.TestCase):
 
         roles = Select(self.driver.find_element(By.ID, "funcao-select"))
         WebDriverWait(self.driver, 5).until(lambda _driver: len(roles.options) > 1)
+        self.pause_for_demo()
         self.assertIn("Desenvolvedor", [option.text for option in roles.options])

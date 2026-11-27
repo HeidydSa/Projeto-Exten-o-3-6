@@ -37,15 +37,18 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Por padrão, o Chrome abre em uma janela visível. Para demonstrar apenas o CRUD
-de tarefas, configure a pausa no arquivo `.env`:
+Por padrão, o Chrome abre em uma janela visível e permanece aberto durante
+todos os testes da execução. Ele fecha quando o comando termina. As pausas do
+arquivo `.env` são aplicadas aos fluxos de home, autenticação e tarefas:
 
 ```dotenv
 SELENIUM_STEP_DELAY=1.5
+SELENIUM_FIELD_DELAY=2
 ```
 
 O valor define quantos segundos o teste pausa entre as principais etapas; ajuste
-`1.5` para acelerar ou desacelerar a demonstração. Depois execute o CRUD:
+`1.5` para acelerar ou desacelerar as etapas. `SELENIUM_FIELD_DELAY` controla
+a pausa entre o preenchimento de cada campo. Para demonstrar apenas o CRUD:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_tasks.py -v
@@ -54,9 +57,13 @@ O valor define quantos segundos o teste pausa entre as principais etapas; ajuste
 O arquivo `.env` é local e ignorado pelo Git. Para executar em modo oculto,
 adicione `SELENIUM_HEADLESS=1` a esse arquivo.
 
-O teste de tarefas inicia e encerra automaticamente a API de teste em
+A suíte inicia a API de teste isolada e prepara a conta/projeto temporários
+antes do primeiro caso; encerra e limpa os dados ao terminar. Ela usa
 `localhost:9000` e um servidor local servindo `WEB/src`. A porta 9000 precisa
-estar livre; se outra aplicação estiver nela, o teste aborta sem usá-la.
+estar livre; se outra aplicação estiver nela, o teste aborta sem usá-la. O
+tempo de preparação continua existindo, mas agora ocorre antes do primeiro
+teste, não entre os fluxos. O terminal mostra mensagens com timestamp durante
+a inicialização da API, a criação dos dados temporários e as chamadas HTTP.
 
 Get-ChildItem "$env:USERPROFILE\.cache\selenium" -Recurse -Filter chromedriver.exe -ErrorAction SilentlyContinue |
   Select-Object -ExpandProperty FullName

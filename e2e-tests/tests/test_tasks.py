@@ -1,176 +1,25 @@
 from datetime import date, timedelta
-import json
-import os
-import subprocess
-import time
 import unittest
-from urllib.error import URLError
-from urllib.request import urlopen
 import uuid
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
-from api_client import ApiClient
-from support import REPOSITORY_ROOT, SentinelWebTestCase
-
-
-API_ROOT = REPOSITORY_ROOT / "api"
-API_HEALTH_URL = "http://127.0.0.1:9000/__e2e/health"
+from support import SentinelWebTestCase, get_task_fixture
 
 
 class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        try:
-            cls.api_process = subprocess.Popen(
-                ["node", "scripts/e2e-test-server.js"],
-                cwd=API_ROOT,
-                env={**os.environ, "PORT": "9000"},
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            cls.wait_for_api()
-        except Exception:
-            cls.stop_api_server()
-            super().tearDownClass()
-            raise
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.stop_api_server()
-        super().tearDownClass()
-
-    @classmethod
-    def wait_for_api(cls):
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            return_code = cls.api_process.poll()
-            if return_code is not None:
-                output = cls.api_process.communicate()[0]
-                raise RuntimeError(
-                    "The isolated Sentinel API failed to start. "
-                    "Run `npm ci` in api/ and ensure port 9000 is available.\n"
-                    + output
-                )
-            try:
-                with urlopen(API_HEALTH_URL, timeout=1) as response:
-                    health = json.loads(response.read())
-                if health.get("service") == "sentinel-e2e-api":
-                    return
-                raise RuntimeError(
-                    "Port 9000 is serving a different application; "
-                    "refusing to run tests against it."
-                )
-            except URLError:
-                time.sleep(0.25)
-        raise RuntimeError("Timed out while starting the isolated Sentinel API.")
-
-    @classmethod
-    def stop_api_server(cls):
-        process = getattr(cls, "api_process", None)
-        if process is None or process.poll() is not None:
-            return
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
-
     def setUp(self):
         super().setUp()
-        self.api = ApiClient()
-        self.api_token = None
-        self.user_id = None
-        self.team_id = None
-        self.email = f"selenium-{uuid.uuid4().hex}@example.test"
-        self.password = "SeleniumE2E-2026!"
-
-        registration = self.api.request(
-            "/auth/register",
-            method="POST",
-            payload={
-                "nome": "Selenium",
-                "sobrenome": uuid.uuid4().hex[:10],
-                "email": self.email,
-                "senha": self.password,
-                "funcaoId": 3,
-                "novaEquipe": {
-                    "nome": f"e2e-{uuid.uuid4().hex}",
-                    "senha": "SentinelTeam-2026!",
-                },
-            },
-        )
-        self.user_id = registration["id"]
-        self.addCleanup(self.cleanup_test_account)
-
-        login = self.api.request(
-            "/auth/login",
-            method="POST",
-            payload={"email": self.email, "senha": self.password},
-        )
-        self.api_token = login["jwtToken"]
-        session = self.api.request("/sessao", token=self.api_token)
-        self.team_id = session["equipe"]["id"]
-        project = self.api.request(
-            "/projetos",
-            method="POST",
-            token=self.api_token,
-            payload={
-                "titulo": f"Projeto Selenium {uuid.uuid4().hex[:8]}",
-                "descricao": "Projeto temporário para teste E2E.",
-                "status": "ativo",
-            },
-        )
-        self.project_id = str(project["id"])
-
-    def cleanup_test_account(self):
-        if not self.user_id:
-            return
-        errors = []
-        if not self.api_token:
-            try:
-                login = self.api.request(
-                    "/auth/login",
-                    method="POST",
-                    payload={"email": self.email, "senha": self.password},
-                )
-                self.api_token = login["jwtToken"]
-            except Exception as error:
-                errors.append(error)
-        if self.api_token and not self.team_id:
-            try:
-                session = self.api.request("/sessao", token=self.api_token)
-                self.team_id = session["equipe"]["id"]
-            except Exception as error:
-                errors.append(error)
-        if self.api_token and self.team_id:
-            try:
-                self.api.request(
-                    f"/equipes/{self.team_id}/sair",
-                    method="POST",
-                    token=self.api_token,
-                    payload={"confirmarExclusao": True},
-                )
-            except Exception as error:
-                errors.append(error)
-        try:
-            self.api.request(
-                f"/usuarios/{self.user_id}",
-                method="DELETE",
-                token=self.api_token,
-            )
-        except Exception as error:
-            errors.append(error)
-        if errors:
-            raise RuntimeError(
-                "Could not clean up the temporary Selenium account: "
-                + "; ".join(str(error) for error in errors)
-            )
+        fixture = get_task_fixture()
+        self.api = fixture.api
+        self.api_token = fixture.api_token
+        self.user_id = fixture.user_id
+        self.team_id = fixture.team_id
+        self.email = fixture.email
+        self.password = fixture.password
+        self.project_id = fixture.project_id
 
     def find_task_card(self, title):
         return self.driver.find_element(
@@ -181,7 +30,9 @@ class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
     def test_task_can_be_created_read_updated_and_deleted_via_api(self):
         self.driver.get(f"{self.base_url}/features/login/login.html")
         self.driver.find_element(By.ID, "email").send_keys(self.email)
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "senha_login").send_keys(self.password)
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "login-btn").click()
 
         wait = WebDriverWait(self.driver, 15)
@@ -199,6 +50,7 @@ class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
         )
         self.pause_for_demo()
         self.driver.find_element(By.ID, "create-titulo").send_keys(task_title)
+        self.pause_between_fields()
         # Native date inputs parse keyboard text using the browser locale.
         self.driver.execute_script(
             "arguments[0].value = arguments[1];"
@@ -207,16 +59,21 @@ class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
             self.driver.find_element(By.ID, "create-data"),
             (date.today() + timedelta(days=2)).isoformat(),
         )
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "create-economia").send_keys("25.50")
+        self.pause_between_fields()
         self.driver.find_element(By.ID, "create-descricao").send_keys(
             "Descrição inicial da tarefa."
         )
+        self.pause_between_fields()
         Select(self.driver.find_element(By.ID, "create-responsavel")).select_by_value(
             str(self.user_id)
         )
+        self.pause_between_fields()
         Select(self.driver.find_element(By.ID, "create-projeto")).select_by_value(
             self.project_id
         )
+        self.pause_between_fields()
         self.driver.find_element(
             By.CSS_SELECTOR, "#modal-create-task button[type='submit']"
         ).click()
@@ -235,12 +92,15 @@ class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
         title_input = self.driver.find_element(By.ID, "edit-titulo")
         title_input.clear()
         title_input.send_keys(edited_title)
+        self.pause_between_fields()
         description_input = self.driver.find_element(By.ID, "edit-descricao")
         description_input.clear()
         description_input.send_keys("Descrição atualizada da tarefa.")
+        self.pause_between_fields()
         economy_input = self.driver.find_element(By.ID, "edit-economia")
         economy_input.clear()
         economy_input.send_keys("75.50")
+        self.pause_between_fields()
         self.driver.find_element(
             By.CSS_SELECTOR, "#modal-edit-task button[type='submit']"
         ).click()
