@@ -14,6 +14,7 @@ from urllib.request import urlopen
 from api_client import TaskFixture, log_event
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.support.ui import WebDriverWait
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -209,6 +210,24 @@ class SentinelWebTestCase:
     def pause_between_fields(self):
         if self.field_delay:
             time.sleep(self.field_delay)
+
+    def click_in_viewport(self, element):
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({ block: 'center', behavior: 'instant' });",
+            element,
+        )
+        WebDriverWait(self.driver, 10).until(
+            lambda driver: driver.execute_script(
+                "const button = arguments[0];"
+                "const rect = button.getBoundingClientRect();"
+                "const hit = document.elementFromPoint("
+                "rect.left + rect.width / 2, rect.top + rect.height / 2);"
+                "return rect.top >= 0 && rect.bottom <= window.innerHeight && "
+                "(hit === button || button.contains(hit));",
+                element,
+            )
+        )
+        element.click()
 
     def tearDown(self):
         super().tearDown()

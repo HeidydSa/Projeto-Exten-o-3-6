@@ -134,22 +134,7 @@ class TaskCrudTests(SentinelWebTestCase, unittest.TestCase):
         delete_button = self.find_task_card(edited_title).find_element(
             By.CSS_SELECTOR, ".btn-delete"
         )
-        self.driver.execute_script(
-            "arguments[0].scrollIntoView({ block: 'center', behavior: 'instant' });",
-            delete_button,
-        )
-        wait.until(
-            lambda driver: driver.execute_script(
-                "const button = arguments[0];"
-                "const rect = button.getBoundingClientRect();"
-                "const hit = document.elementFromPoint("
-                "rect.left + rect.width / 2, rect.top + rect.height / 2);"
-                "return rect.top >= 0 && rect.bottom <= window.innerHeight && "
-                "(hit === button || button.contains(hit));",
-                delete_button,
-            )
-        )
-        delete_button.click()
+        self.click_in_viewport(delete_button)
         wait.until(
             EC.visibility_of_element_located((By.ID, "modal-delete-task"))
         )

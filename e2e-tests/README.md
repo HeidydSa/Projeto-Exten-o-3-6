@@ -5,9 +5,13 @@ Os testes estão separados por fluxo em `tests/test_home.py`,
 site local e chama a API HTTP real do Sentinel, incluindo suas rotas,
 controladores e serviços.
 
+O fluxo de autenticação também envia o formulário de cadastro pela interface,
+confirma o login automático e valida a conta consultando a API.
+
 A API de teste usa PostgreSQL em memória (PGlite), reiniciado a cada execução.
-Assim, os testes não acessam a API publicada nem o Firebase. A conta, equipe,
-projeto e tarefas temporários são removidos ao final do teste.
+Assim, os testes não acessam a API publicada nem o Firebase. Os dados
+temporários, inclusive a conta criada pelo cadastro, desaparecem quando a API
+de teste encerra e o banco em memória é descartado.
 
 ## Requisitos
 
